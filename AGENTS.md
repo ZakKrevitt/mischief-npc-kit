@@ -20,7 +20,7 @@ Checked against the OpenRouter models API on 2026-12-01. Check again before you 
 | Job | Default model | Price | Status |
 | --- | --- | --- | --- |
 | Mood takes | `tbc/mischief-1` | 0.5 cents per second at 480p, 1 cent at 720p. A 3 s 480p take is $0.015 | Tested |
-| Portrait | `google/gemini-3-pro-image` via `/api/v1/chat/completions`, `modalities: ["image","text"]`, `image_config.aspect_ratio: "16:9"` | about $0.14 | Tested 2026-12-01: $0.138, 18 s (in mischief-character-voice) |
+| Portrait | `google/gemini-3-pro-image` via `/api/v1/chat/completions`, `modalities: ["image","text"]`, `image_config.aspect_ratio: "16:9"` | about $0.14 | Tested 2026-12-01 here and in mischief-character-voice ($0.138) |
 | Dialogue | `google/gemini-3.5-flash-lite` with `response_format: {type: "json_object"}` | $0.30 per million input tokens, $2.50 per million output | This model untested by us |
 | Voice | `elevenlabs/eleven-v4-turbo`, `mp3` | listed as $0.00004 per input unit, read as per character | Tested 2026-12-01 with voice `charlie`: MP3 back, no cost reported. The voices in the sample cast (`alice`, `will`, `bill`) are untested |
 
@@ -59,4 +59,4 @@ Override them in `.env` with `CHAT_MODEL`, `IMAGE_MODEL` or `SPEECH_MODEL`, or p
 ## What broke or surprised
 
 - The speech endpoint reports no cost, unlike chat and image calls.
-- Add what the first full paid run shows.
+- First paid run (2026-12-01, `npm run test-run`): Oda Venn's portrait and one 3 s 480p neutral take, $0.154 in all. The take is a gentle push in with a slight head turn; the ping-ponged loop does not jump. Dialogue, voice and the full cast are not yet run with a key.
