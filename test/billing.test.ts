@@ -201,3 +201,28 @@ test("the batch guard also stops an on-and-off outage and a 429 storm", () => {
   assert.equal(free.failed(rateLimited), false, "a 429 is free, so it does not count toward the billable total");
   assert.throws(() => createBatchGuard({ mayBeBilledTotal: 0 }), /mayBeBilledTotal/);
 });
+
+test("a take whose download link expired drops its job file instead of resuming it forever", async () => {
+  const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
+  const { existsSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { makeTakes, planTakes } = await import("../src/app/loops.ts");
+  const { Bill } = await import("../src/app/media.ts");
+  const dir = await mkdtemp(join(tmpdir(), "npc-expired-"));
+  try {
+    const portrait = join(dir, "portrait.png");
+    await writeFile(portrait, PNG);
+    const plan = planTakes(PNG, [{ id: "neutral", prompt: "breathes" }], 1, dir);
+    await writeFile(`${plan[0]!.base}.job.json`, JSON.stringify({ id: ID, polling_url: `https://openrouter.ai/api/v1/videos/${ID}`, status: "pending" }));
+    const calls = fake(({ method }) => (method === "POST" ? pending() : done({ expires_at: Math.floor(Date.now() / 1000) - 60 })));
+    const bill = new Bill();
+    const [r] = await makeTakes(plan, { portraitPath: portrait, client: fast, bill, log: join(dir, "runs.jsonl") });
+    assert.match(r!.error ?? "", /link expired.*next run makes it again/);
+    assert.equal(existsSync(`${plan[0]!.base}.job.json`), false);
+    assert.equal(submits(calls), 0, "nothing is resubmitted in the same run");
+    assert.equal(bill.lines.length, 0, "a resumed job was paid for in the run that submitted it");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

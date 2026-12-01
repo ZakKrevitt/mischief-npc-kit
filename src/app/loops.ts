@@ -142,8 +142,16 @@ export async function makeTakes(plan: TakePlan[], opts: MakeTakesOptions): Promi
       done = await resume(job, opts.client); // polls and downloads only: never submits again
     } catch (err) {
       const status = (err as { job?: VideoJob }).job?.status;
+      const httpStatus = (err as { status?: number }).status;
       if (status === "failed" || status === "cancelled" || status === "expired") {
         await unlink(`${t.base}.job.json`).catch(() => {}); // ended without a charge: the next run submits fresh
+      } else if (status === "completed" && (httpStatus === 404 || httpStatus === 410)) {
+        // Finished and billed, but the download link expired (about 24 h). Resuming can never work, so the
+        // job file goes and the next run makes this take again, as a new paid clip. Nothing is resubmitted now.
+        await unlink(`${t.base}.job.json`).catch(() => {});
+        if (!resumed) opts.bill.add(`${name} (finished, link expired)`, null, t.estimatedCostUsd);
+        guard.failed(err);
+        throw new Error(`${name} finished but its download link expired. The next run makes it again as a new paid take.`);
       } else {
         // Still running, or finished and not downloaded: keep the job file so the next run resumes it.
         opts.bill.add(`${name} (not downloaded yet, may be billed)`, null, t.estimatedCostUsd);
