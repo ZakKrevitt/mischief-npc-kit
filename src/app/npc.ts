@@ -132,7 +132,7 @@ export async function buildCharacter(cast: Cast, ch: CastCharacter, opts: BuildO
   const voice = voiceOf(ch);
   const portraitKey = opts.image
     ? hashOf("image", new Uint8Array(await readFile(opts.image))).slice(0, 12)
-    : hashOf(imageModel(), portraitPrompt(cast, ch)).slice(0, 12);
+    : hashOf(opts.call?.model ?? imageModel(), portraitPrompt(cast, ch)).slice(0, 12); // the model actually used
   const prevPortrait = prev?.portrait && existsSync(join(dir, prev.portrait)) ? prev.portrait : undefined;
   // Reuse the portrait only if it came from the same inputs. Art the user supplied is kept until
   // they pass a new --image; a portrait from before keys existed is kept rather than paid for again.
@@ -142,7 +142,7 @@ export async function buildCharacter(cast: Cast, ch: CastCharacter, opts: BuildO
     (prev!.portraitKey === portraitKey || (!opts.image && (prev!.portraitSource === "image" || !prev!.portraitKey)))
     ? prevPortrait
     : sameInputs;
-  const dFile = dialogueFile(cast, ch, count);
+  const dFile = dialogueFile(cast, ch, count, opts.call?.model ?? chatModel());
   const haveDialogue = existsSync(join(dir, dFile));
 
   // Price everything before spending.
@@ -237,6 +237,7 @@ export async function buildCharacter(cast: Cast, ch: CastCharacter, opts: BuildO
         const file = `${key}.${s.value.ext}`;
         await writeAtomic(join(dir, "speech", file), s.value.bytes);
         bill.add(`${slug} ${l.id}`, s.costUsd, s.estimatedCostUsd, s.wallTimeMs);
+        say(`  ${l.id}: $${(s.costUsd ?? s.estimatedCostUsd).toFixed(4)}${s.costUsd === null ? " (estimated)" : ""}, ${(s.wallTimeMs / 1000).toFixed(1)} s`);
         await logRun(log, { kind: "speech", character: slug, line: l.id, model: s.model, voice: voice.voice, chars: l.text.length, file, cost_usd: s.costUsd, estimated_cost_usd: s.estimatedCostUsd, wall_time_s: s.wallTimeMs / 1000 });
         return "made";
       } catch (err) {
@@ -257,7 +258,7 @@ export async function buildCharacter(cast: Cast, ch: CastCharacter, opts: BuildO
     const plan = await takesFor(dir, ch, state);
     const todo = plan.filter((t) => takeState(t) !== "done").length;
     if (todo) say(`  loops: making ${todo} takes, 3 at a time`);
-    takeResults = await makeTakes(plan, { portraitPath: join(dir, portrait), duration, resolution, client: opts.client, bill, log });
+    takeResults = await makeTakes(plan, { portraitPath: join(dir, portrait), duration, resolution, client: opts.client, bill, log, onProgress: (m) => say(`  ${m}`) });
     for (const r of takeResults) {
       if (r.clip && state.starred[r.plan.mood as MoodId] === undefined) state.starred[r.plan.mood as MoodId] = r.plan.take;
       if (r.error) failures.push(`${r.plan.mood} take ${r.plan.take}: ${r.error}`);

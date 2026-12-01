@@ -47,7 +47,7 @@ Override them in `.env` with `CHAT_MODEL`, `IMAGE_MODEL` or `SPEECH_MODEL`, or p
 - Image to video only: every take starts from the portrait. Frame the face in the middle third; other shapes are center-cropped to 16:9.
 - No `last_frame`, so takes are ping-ponged (forward, then reversed) to loop. Keep mood prompts small and centred.
 - 3 or 5 s, 16 fps, no audio. The seed is not repeatable: keep a take by keeping its MP4, which is why takes are starred.
-- Outputs expire after 24 hours; takes are downloaded as soon as they finish.
+- Outputs expire after 24 hours; takes are downloaded as soon as they finish. A take resumed after its link expired (404 or 410 on download of a completed job) drops its job file and says so: the next run makes it again as a new paid take, never the same run.
 
 ## Extending
 

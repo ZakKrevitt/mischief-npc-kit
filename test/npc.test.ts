@@ -353,3 +353,37 @@ test("a new loop MP4 drops the old WebM, even on an export without WebM", async 
     await cleanup();
   }
 });
+
+test("a model override is part of the portrait and dialogue keys", async () => {
+  const { work, cleanup } = await temp();
+  const fake = installFakeOpenRouter({ reply: mockDialogue });
+  try {
+    const c = await cast();
+    const ch = c.characters[0]!;
+    const opts = { work, client: FAST, say: quiet, skipVoice: true, skipLoops: true };
+    await buildCharacter(c, ch, { ...opts, call: { model: "vendor/model-a" } });
+    await buildCharacter(c, ch, { ...opts, call: { model: "vendor/model-b" } });
+    await buildCharacter(c, ch, { ...opts, call: { model: "vendor/model-b" } }); // same override: all cached
+    const chats = fake.calls.filter((x) => x.path === "/api/v1/chat/completions");
+    assert.deepEqual(chats.map((x) => x.body.model), ["vendor/model-a", "vendor/model-a", "vendor/model-b", "vendor/model-b"]);
+  } finally {
+    fake.restore();
+    await cleanup();
+  }
+});
+
+test("every new speech line and loop take prints its cost and time", async () => {
+  const { work, cleanup } = await temp();
+  const fake = installFakeOpenRouter({ reply: mockDialogue });
+  try {
+    const c = await cast();
+    const said: string[] = [];
+    await buildCharacter(c, c.characters[0]!, { work, client: FAST, say: (l) => said.push(l), takes: 1 });
+    assert.equal(said.filter((l) => /^ {2}\w+-\d{2}: \$\d+\.\d{4}.*, \d+\.\d s$/.test(l)).length, 24);
+    assert.equal(said.filter((l) => /done in \d+ s, \$\d+\.\d{3}/.test(l)).length, 5);
+    assert.equal(count(fake.calls, "/api/v1/videos"), 5);
+  } finally {
+    fake.restore();
+    await cleanup();
+  }
+});
