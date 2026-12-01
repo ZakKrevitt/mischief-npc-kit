@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MIN_LINES, dialoguePrompt, loadCast, parseDialogue, type Cast } from "../src/app/cast.ts";
+import { MIN_LINES, dialoguePrompt, loadCast, moodsFor, parseDialogue, type Cast } from "../src/app/cast.ts";
 import { exportCast, type Manifest } from "../src/app/export.ts";
 import { installFakeOpenRouter } from "../src/app/fake-openrouter.ts";
 import { mockDialogue } from "../src/app/mock.ts";
@@ -199,12 +199,15 @@ test("export writes a manifest per character, a cast file and a preview page", a
 
 test("a mood with no take falls back to the neutral loop in the manifest", async () => {
   const { work, out, cleanup } = await temp();
-  let n = 0;
-  const fake = installFakeOpenRouter({ reply: mockDialogue, failWith: (m, p) => (m === "POST" && p === "/api/v1/videos" && ++n === 2 ? 400 : undefined) });
+  const c = await cast();
+  // Fail the angry take by its prompt, not by call order: takes run in parallel, so the
+  // second submit can be any mood, including neutral, which has nothing to fall back to.
+  const lost = "angry";
+  const anger = moodsFor(c.characters[0]!).find((m) => m.id === lost)!.prompt;
+  const fake = installFakeOpenRouter({ reply: mockDialogue, failWith: (m, p, body) => (m === "POST" && p === "/api/v1/videos" && body?.prompt === anger ? 400 : undefined) });
   try {
-    const c = await cast();
     const r = await buildCharacter(c, c.characters[0]!, { work, client: FAST, say: quiet, takes: 1 });
-    const lost = r.takes.find((t) => t.error)!.plan.mood;
+    assert.deepEqual(r.takes.filter((t) => t.error).map((t) => t.plan.mood), [lost]);
     const ex = await exportCast(c, work, out, { webm: false, say: quiet });
     assert.ok(ex.missing.includes(`Oda Venn: no ${lost} loop`));
     const m = ex.manifests[0]!;

@@ -23,8 +23,8 @@ const run = promisify(execFile);
 export interface FakeOptions {
   /** Answers a chat request that asks for text. Gets the messages, returns the reply content. */
   reply?: (messages: { role: string; content: string }[]) => string;
-  /** Status to return for a path, to test errors. Return undefined to answer normally. */
-  failWith?: (method: string, path: string) => number | undefined;
+  /** Status to return for a request, to test errors. Gets the parsed JSON body when there is one. Return undefined to answer normally. */
+  failWith?: (method: string, path: string, body?: any) => number | undefined;
   /** Make real clips and stills with ffmpeg (mock mode). Tests leave this off for speed. */
   ffmpeg?: boolean;
 }
@@ -55,7 +55,7 @@ export function installFakeOpenRouter(opts: FakeOptions = {}): FakeOpenRouter {
     if (!/^Bearer \S+/.test(new Headers(init.headers).get("authorization") ?? "") && !url.searchParams.has("sig")) {
       return jsonRes(401, { error: { message: "No auth credentials found" } });
     }
-    const status = opts.failWith?.(method, path);
+    const status = opts.failWith?.(method, path, body);
     if (status) return jsonRes(status, { error: { message: `fake ${status}` } });
 
     if (method === "POST" && path === "/api/v1/chat/completions") {
