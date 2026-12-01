@@ -226,3 +226,35 @@ test("a take whose download link expired drops its job file instead of resuming 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("a take whose download got a brief 404 keeps its job file and is collected next run without paying again", async () => {
+  const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
+  const { existsSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { makeTakes, planTakes } = await import("../src/app/loops.ts");
+  const { Bill } = await import("../src/app/media.ts");
+  const dir = await mkdtemp(join(tmpdir(), "npc-404-"));
+  try {
+    const portrait = join(dir, "portrait.png");
+    await writeFile(portrait, PNG);
+    const plan = planTakes(PNG, [{ id: "neutral", prompt: "breathes" }], 1, dir);
+    await writeFile(`${plan[0]!.base}.job.json`, JSON.stringify({ id: ID, polling_url: `https://openrouter.ai/api/v1/videos/${ID}`, status: "pending" }));
+    let notYet = true;
+    const calls = fake(({ method, url }) => {
+      if (method === "POST") return pending();
+      if (url.pathname.endsWith("/content")) return notYet ? new Response("not found", { status: 404 }) : new Response(new Uint8Array([1, 2]));
+      return done({ expires_at: Math.floor(Date.now() / 1000) + 3600 });
+    });
+    const opts = { portraitPath: portrait, client: fast, bill: new Bill(), log: join(dir, "runs.jsonl") };
+    const [first] = await makeTakes(plan, opts);
+    assert.ok(first!.error, "the take is not collected yet");
+    assert.equal(existsSync(`${plan[0]!.base}.job.json`), true, "a 404 before expires_at keeps the job");
+    notYet = false;
+    const [second] = await makeTakes(plan, { ...opts, bill: new Bill() });
+    assert.equal(second!.error, undefined);
+    assert.equal(submits(calls), 0, "collected from the same job, never resubmitted");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
