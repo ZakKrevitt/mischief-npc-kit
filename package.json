@@ -1,0 +1,26 @@
+{
+  "name": "mischief-npc-kit",
+  "version": "0.1.0",
+  "description": "Game NPCs on one OpenRouter key: a dialogue set, a fixed voice and mischief mood loops per character, exported with a manifest a game engine can load.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "cast": "tsx scripts/cast.ts",
+    "export": "tsx scripts/export.ts",
+    "star": "tsx scripts/star.ts",
+    "test-run": "tsx scripts/test-run.ts",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "check-keys": "bash scripts/check-keys.sh",
+    "prepare": "git config core.hooksPath .githooks || true"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
