@@ -263,7 +263,8 @@ test("a build that throws after paying keeps what it paid on the caller's bill",
     const { Bill } = await import("../src/app/media.ts");
     const bill = new Bill();
     await assert.rejects(buildCharacter(c, c.characters[0]!, { work, client: FAST, say: quiet, bill }));
-    assert.deepEqual(bill.lines.map((l) => l.what), ["oda-venn portrait"]);
+    // The dialogue call went through (its reply was not JSON), so it is billed too.
+    assert.deepEqual(bill.lines.map((l) => l.what), ["oda-venn portrait", "oda-venn dialogue"]);
     assert.equal(count(fake.calls, "/api/v1/audio/speech"), 0);
   } finally {
     fake.restore();
@@ -288,6 +289,10 @@ test("a changed look makes a new portrait; the same look reuses it", async () =>
     const second = (await readState(join(work, "oda-venn")))!.portrait;
     assert.notEqual(second, first);
     assert.ok(existsSync(join(work, "oda-venn", first)), "the old portrait is kept");
+    // Back to the first look: its portrait is found by its inputs, not paid for again.
+    await buildCharacter(c, ch, opts);
+    assert.equal(images(), 2);
+    assert.equal((await readState(join(work, "oda-venn")))!.portrait, first);
   } finally {
     fake.restore();
     await cleanup();

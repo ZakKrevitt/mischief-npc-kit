@@ -43,8 +43,16 @@ export interface Paid<T> {
 }
 
 /** An OpenRouter error with the status kept, so a caller can stop a batch on 401, 402 or 403. */
+/** What a call that went through cost, kept on the error when its reply was unusable. */
+export interface PaidMeta {
+  costUsd: number | null;
+  estimatedCostUsd: number;
+  wallTimeMs: number;
+  model: string;
+}
+
 export class OpenRouterError extends Error {
-  constructor(message: string, readonly status?: number) {
+  constructor(message: string, readonly status?: number, readonly paid?: PaidMeta) {
     super(message);
     this.name = "OpenRouterError";
   }
@@ -82,7 +90,9 @@ export async function chatJson<T = unknown>(messages: ChatMessage[], opts: CallO
   try {
     value = JSON.parse(stripFences(content)) as T;
   } catch {
-    throw new OpenRouterError(`${model} did not reply with JSON. It said: ${content.slice(0, 300)}`);
+    // The call went through and was billed: keep its cost so the caller can put it on the bill.
+    throw new OpenRouterError(`${model} did not reply with JSON. It said: ${content.slice(0, 300)}`, undefined,
+      { costUsd: numberOrNull(usage.cost), estimatedCostUsd: round(estimate), wallTimeMs: Date.now() - started, model });
   }
   return { value, costUsd: numberOrNull(usage.cost), estimatedCostUsd: round(estimate), wallTimeMs: Date.now() - started, model };
 }
@@ -101,7 +111,8 @@ export async function makeStill(prompt: string, opts: CallOptions = {}): Promise
   const url: string | undefined = parsed?.choices?.[0]?.message?.images?.[0]?.image_url?.url;
   const match = url?.match(/^data:(image\/[a-z+]+);base64,(.+)$/);
   if (!match) {
-    throw new OpenRouterError(`No image in the reply from ${model}. It said: ${String(parsed?.choices?.[0]?.message?.content ?? "").slice(0, 300)}`);
+    throw new OpenRouterError(`No image in the reply from ${model}. It said: ${String(parsed?.choices?.[0]?.message?.content ?? "").slice(0, 300)}`, undefined,
+      { costUsd: numberOrNull(parsed?.usage?.cost), estimatedCostUsd: PRICES.stillUsd, wallTimeMs: Date.now() - started, model });
   }
   return {
     value: { bytes: new Uint8Array(Buffer.from(match[2]!, "base64")), mime: match[1]! },

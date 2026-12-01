@@ -10,7 +10,7 @@
  * Everything lands in work/<slug>/. `npm run export` turns it into files a game loads.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { estimateCostUsd, mapWithConcurrency, type ClientOptions, type Duration, type Resolution } from "../mischief.ts";
@@ -29,7 +29,7 @@ import {
 } from "./cast.ts";
 import { estimateTakesUsd, makeTakes, planTakes, takeState, type TakePlan, type TakeResult } from "./loops.ts";
 import { Bill, hasFfmpeg, hashOf, logRun, padTo169, writeAtomic } from "./media.ts";
-import { PRICES, chatJson, chatModel, imageModel, isFatal, makeStill, speak, type CallOptions } from "./openrouter.ts";
+import { OpenRouterError, PRICES, chatJson, chatModel, imageModel, isFatal, makeStill, speak, type CallOptions } from "./openrouter.ts";
 
 /** A rough line length for estimates before the dialogue exists. */
 const EST_LINE_CHARS = 90;
@@ -134,10 +134,12 @@ export async function buildCharacter(cast: Cast, ch: CastCharacter, opts: BuildO
   const prevPortrait = prev?.portrait && existsSync(join(dir, prev.portrait)) ? prev.portrait : undefined;
   // Reuse the portrait only if it came from the same inputs. Art the user supplied is kept until
   // they pass a new --image; a portrait from before keys existed is kept rather than paid for again.
+  // An earlier portrait made from these same inputs (look A, then B, then A again) is reused too.
+  const sameInputs = existsSync(dir) ? readdirSync(dir).find((f) => f.startsWith(`portrait-${portraitKey}.`)) : undefined;
   const portraitOk = prevPortrait &&
     (prev!.portraitKey === portraitKey || (!opts.image && (prev!.portraitSource === "image" || !prev!.portraitKey)))
     ? prevPortrait
-    : undefined;
+    : sameInputs;
   const dFile = dialogueFile(cast, ch, count);
   const haveDialogue = existsSync(join(dir, dFile));
 
@@ -169,8 +171,9 @@ export async function buildCharacter(cast: Cast, ch: CastCharacter, opts: BuildO
 
   // 1. Portrait
   let portrait = portraitOk;
-  let portraitSource = portraitOk ? prev?.portraitSource : undefined;
-  let usedKey = portraitOk ? prev?.portraitKey : undefined;
+  const reusedPrev = portraitOk !== undefined && portraitOk === prevPortrait;
+  let portraitSource = reusedPrev ? prev?.portraitSource : portraitOk ? (opts.image ? "image" : "model") : undefined;
+  let usedKey = reusedPrev ? prev?.portraitKey : portraitOk ? portraitKey : undefined;
   if (!portrait) {
     usedKey = portraitKey;
     await mkdir(dir, { recursive: true });
@@ -185,7 +188,7 @@ export async function buildCharacter(cast: Cast, ch: CastCharacter, opts: BuildO
       }
     } else {
       portraitSource = "model";
-      const still = await makeStill(portraitPrompt(cast, ch), opts.call);
+      const still = await paidOrBilled(makeStill(portraitPrompt(cast, ch), opts.call), bill, log, `${slug} portrait`, "portrait", slug);
       portrait = `portrait-${portraitKey}.${still.value.mime === "image/jpeg" ? "jpg" : still.value.mime === "image/webp" ? "webp" : "png"}`;
       await writeAtomic(join(dir, portrait), still.value.bytes);
       const usd = bill.add(`${slug} portrait`, still.costUsd, still.estimatedCostUsd, still.wallTimeMs);
@@ -206,7 +209,8 @@ export async function buildCharacter(cast: Cast, ch: CastCharacter, opts: BuildO
     state.dialogue = dFile;
   } else if (!opts.skipDialogue) {
     const p = dialoguePrompt(cast, ch, count);
-    const r = await chatJson([{ role: "system", content: p.system }, { role: "user", content: p.user }], opts.call);
+    const r = await paidOrBilled(chatJson([{ role: "system", content: p.system }, { role: "user", content: p.user }], opts.call),
+      bill, log, `${slug} dialogue`, "dialogue", slug);
     const usd = bill.add(`${slug} dialogue`, r.costUsd, r.estimatedCostUsd, r.wallTimeMs);
     await logRun(log, { kind: "dialogue", character: slug, model: r.model, cost_usd: r.costUsd, estimated_cost_usd: r.estimatedCostUsd, wall_time_s: r.wallTimeMs / 1000 });
     lines = parseDialogue(r.value); // throws before any line is voiced if the draft is unusable
@@ -259,6 +263,21 @@ export async function buildCharacter(cast: Cast, ch: CastCharacter, opts: BuildO
     await writeState(dir, state);
   }
   return { slug, bill, plannedUsd, lines, voiced, takes: takeResults, failures };
+}
+
+/** Runs a paid call; if it went through but its reply was unusable, its cost still goes on the bill and the log. */
+async function paidOrBilled<T>(call: Promise<T>, bill: Bill, log: string, what: string, kind: string, slug: string): Promise<T> {
+  try {
+    return await call;
+  } catch (err) {
+    const paid = err instanceof OpenRouterError ? err.paid : undefined;
+    if (paid) {
+      bill.add(what, paid.costUsd, paid.estimatedCostUsd, paid.wallTimeMs);
+      await logRun(log, { kind, character: slug, model: paid.model, status: "unusable reply", cost_usd: paid.costUsd,
+        estimated_cost_usd: paid.estimatedCostUsd, wall_time_s: paid.wallTimeMs / 1000, error: (err as Error).message.slice(0, 300) });
+    }
+    throw err;
+  }
 }
 
 export async function starTake(work: string, cast: Cast, slug: string, mood: MoodId, take: number): Promise<CharacterState> {
