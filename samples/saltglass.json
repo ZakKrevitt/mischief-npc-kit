@@ -1,0 +1,29 @@
+{
+  "title": "Saltglass Bazaar",
+  "world": "A caravan market built in the shadow of a huge abandoned megastructure on a bleached salt desert. Water is currency, small robots run errands, and travellers arrive on walker machines. The tone is calm, dry and a little funny, never grim.",
+  "style": "European-style sci-fi comic illustration in the ligne claire tradition: crisp, fine, even black ink linework with almost no hatching, flat colour, bleached cream and bone megastructures, coral and terracotta cloth, a clean cerulean sky, bright even desert daylight with flat shadows, dense mechanical detail on machines and gear, 1970s to 1980s comic futurism.",
+  "setting": "a market stall under a coral awning, with a pale megastructure and a cerulean sky behind, kept simple so the character stands out",
+  "characters": [
+    {
+      "name": "Oda Venn",
+      "role": "water merchant",
+      "personality": "Shrewd, unhurried and secretly kind. Talks in short, dry sentences, loves a fair deal, hates waste, and gives directions as if they were favours.",
+      "look": "a tall figure wrapped in coral cloth with a brass breathing mask pushed up on the forehead, sun goggles, and a belt of copper water flasks",
+      "voice": { "model": "elevenlabs/eleven-v4-turbo", "voice": "alice" }
+    },
+    {
+      "name": "Tumble",
+      "role": "courier robot",
+      "personality": "Eager, chatty and easily alarmed. A small scrap-built robot who narrates its own errands, loves a delivery, and apologises to doors.",
+      "look": "a knee-high round robot built from salvaged cream panels and terracotta plates, one big lens eye, a satchel strap across its body and a stubby antenna",
+      "voice": { "model": "elevenlabs/eleven-v4-turbo", "voice": "will" }
+    },
+    {
+      "name": "Marshal Corran",
+      "role": "keeper of the east gate",
+      "personality": "Gruff, fair and tired of trouble. Speaks plainly, values honesty, and warms up slowly to anyone who keeps their word.",
+      "look": "a broad-shouldered figure in a long sand-coloured coat with a terracotta scarf, a gas mask hanging at the neck, a wide-brimmed hat and a big brass key on a chain",
+      "voice": { "model": "elevenlabs/eleven-v4-turbo", "voice": "bill" }
+    }
+  ]
+}
