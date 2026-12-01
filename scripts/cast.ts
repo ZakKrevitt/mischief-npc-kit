@@ -52,8 +52,11 @@ let planned = 0;
 let failed = 0;
 
 for (const ch of chosen) {
+  // Passed in, so what was paid is still counted when a later step throws.
+  const bill = new Bill();
   try {
     const r = await buildCharacter(cast, ch, {
+      bill,
       work,
       takes: values.takes ? Number(values.takes) : undefined,
       lines: values.lines ? Number(values.lines) : undefined,
@@ -67,7 +70,6 @@ for (const ch of chosen) {
       client: values.mock ? MOCK_CLIENT : undefined,
     });
     planned += r.plannedUsd;
-    for (const l of r.bill.lines) total.add(l.what, l.estimated ? null : l.usd, l.usd, l.wallTimeMs);
     for (const f of r.failures) console.log(`  failed: ${f}`);
     failed += r.failures.length;
     if (!values["dry-run"] && !values.mock) console.log(`  ${ch.name}: ${r.bill.describe()}`);
@@ -75,6 +77,8 @@ for (const ch of chosen) {
     failed++;
     console.error(`  ${ch.name} stopped: ${(err as Error).message}`);
     if (/OPENROUTER_API_KEY|401|402|403/.test((err as Error).message)) break;
+  } finally {
+    for (const l of bill.lines) total.add(l.what, l.estimated ? null : l.usd, l.usd, l.wallTimeMs);
   }
 }
 

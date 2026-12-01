@@ -254,3 +254,19 @@ test("cast files are checked", async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("a build that throws after paying keeps what it paid on the caller's bill", async () => {
+  const { work, cleanup } = await temp();
+  const fake = installFakeOpenRouter({ reply: () => "not json at all" });
+  try {
+    const c = await cast();
+    const { Bill } = await import("../src/app/media.ts");
+    const bill = new Bill();
+    await assert.rejects(buildCharacter(c, c.characters[0]!, { work, client: FAST, say: quiet, bill }));
+    assert.deepEqual(bill.lines.map((l) => l.what), ["oda-venn portrait"]);
+    assert.equal(count(fake.calls, "/api/v1/audio/speech"), 0);
+  } finally {
+    fake.restore();
+    await cleanup();
+  }
+});

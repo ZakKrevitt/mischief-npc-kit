@@ -65,6 +65,8 @@ export interface BuildOptions {
   client?: ClientOptions;
   call?: CallOptions;
   say?: (line: string) => void;
+  /** Costs are added here as they happen, so a caller still has them if the build throws. */
+  bill?: Bill;
 }
 
 export interface BuildResult {
@@ -111,7 +113,7 @@ export async function buildCharacter(cast: Cast, ch: CastCharacter, opts: BuildO
   const slug = slugify(ch.name);
   const dir = workDir(opts.work, slug);
   const log = join(opts.work, "runs.jsonl");
-  const bill = new Bill();
+  const bill = opts.bill ?? new Bill();
   const failures: string[] = [];
   const prev = await readState(dir);
   const takes = opts.takes ?? prev?.takes ?? 2;
