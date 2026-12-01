@@ -4,7 +4,9 @@ Describe a cast of game characters; get for each one a set of voiced lines and m
 
 The sample cast is Saltglass Bazaar, a caravan market under a huge abandoned megastructure, drawn in a clean-line European sci-fi comic style: a water merchant, a courier robot and a gate marshal.
 
-<!-- DEMO: the first paid run adds the merchant's portrait and neutral loop here. -->
+![Oda Venn, the water merchant, neutral loop](media/oda-venn-neutral.gif)
+
+Oda Venn from the sample cast: portrait and one 3 s 480p neutral take from `npm run test-run`. Cost and time are in AGENTS.md.
 
 ## Copy for AI
 
