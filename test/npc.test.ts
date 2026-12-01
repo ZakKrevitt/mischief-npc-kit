@@ -89,6 +89,26 @@ test("a changed voice re-voices the lines but keeps the dialogue", async () => {
   }
 });
 
+test("editing a mood animation or the look keeps the paid dialogue", async () => {
+  const { work, cleanup } = await temp();
+  const fake = installFakeOpenRouter({ reply: mockDialogue });
+  try {
+    const c = await cast();
+    const ch = c.characters[0]!;
+    await buildCharacter(c, ch, { work, client: FAST, say: quiet, skipLoops: true });
+    // Same values in a different key order, a new animation prompt and a new look.
+    const reordered = Object.fromEntries(Object.entries(ch).reverse()) as typeof ch;
+    const edited = { ...reordered, look: `${ch.look} Wears a red scarf.`, moods: { ...(ch.moods ?? {}), happy: "Laughs and claps once." } };
+    await buildCharacter(c, edited, { work, client: FAST, say: quiet, skipLoops: true });
+    const dialogueCalls = fake.calls.filter((x) => x.path === "/api/v1/chat/completions" && x.body.response_format);
+    assert.equal(dialogueCalls.length, 1);
+    assert.equal(count(fake.calls, "/api/v1/audio/speech"), 24); // nothing re-voiced
+  } finally {
+    fake.restore();
+    await cleanup();
+  }
+});
+
 test("an unusable dialogue draft is not voiced", async () => {
   const { work, cleanup } = await temp();
   const fake = installFakeOpenRouter({ reply: () => JSON.stringify({ lines: [{ situation: "greet", mood: "happy", text: "Hi." }] }) });

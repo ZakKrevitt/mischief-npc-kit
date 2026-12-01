@@ -51,7 +51,7 @@ Override them in `.env` with `CHAT_MODEL`, `IMAGE_MODEL` or `SPEECH_MODEL`, or p
 
 ## Extending
 
-- More situations or moods: `SITUATIONS`, `MOOD_IDS` and `DEFAULT_MOOD_PROMPTS` in `cast.ts`. Existing dialogue stays cached until the character or count changes.
+- More situations or moods: `SITUATIONS`, `MOOD_IDS` and `DEFAULT_MOOD_PROMPTS` in `cast.ts`. Dialogue is cached by the exact request sent (model, system and user prompt), so new situations or moods make a new draft, while a changed look, voice or mood animation keeps the old one.
 - Engine formats: `export.ts` writes plain JSON. Write an adapter from the manifest (Godot resources, Unity ScriptableObjects, Ink tags) rather than changing the manifest shape.
 - Mood-aware delivery: models with `instructions` (the Gemini TTS models) can take a per-line note such as "angry, clipped". Put it on the voice call, and include it in the speech cache key (it already is).
 - Run `npm test` (offline) and `npm run typecheck` before pushing.

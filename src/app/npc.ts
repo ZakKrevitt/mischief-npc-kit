@@ -97,8 +97,10 @@ async function writeState(dir: string, s: CharacterState): Promise<void> {
   await writeAtomic(join(dir, "state.json"), JSON.stringify(s, null, 2) + "\n");
 }
 
+/** Keyed by the request itself, so editing a mood prompt, the look or the voice keeps the paid draft. */
 export function dialogueFile(cast: Cast, ch: CastCharacter, count: number, model = chatModel()): string {
-  return `dialogue-${hashOf(model, cast.world, JSON.stringify({ ...ch, voice: undefined }), count).slice(0, 12)}.json`;
+  const p = dialoguePrompt(cast, ch, count);
+  return `dialogue-${hashOf(model, p.system, p.user).slice(0, 12)}.json`;
 }
 
 export function speechFile(dir: string, voice: { model: string; voice: string; instructions?: string }, text: string): { key: string; existing?: string } {

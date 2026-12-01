@@ -42,7 +42,6 @@ export interface Paid<T> {
   model: string;
 }
 
-/** An OpenRouter error with the status kept, so a caller can stop a batch on 401, 402 or 403. */
 /** What a call that went through cost, kept on the error when its reply was unusable. */
 export interface PaidMeta {
   costUsd: number | null;
@@ -51,6 +50,7 @@ export interface PaidMeta {
   model: string;
 }
 
+/** An OpenRouter error with the status kept, so a caller can stop a batch on 401, 402 or 403. */
 export class OpenRouterError extends Error {
   constructor(message: string, readonly status?: number, readonly paid?: PaidMeta) {
     super(message);
