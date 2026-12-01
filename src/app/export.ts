@@ -13,7 +13,7 @@
 
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readFile, rename } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, rm } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { promisify } from "node:util";
 import { MOOD_IDS, parseDialogue, slugify, voiceOf, type Cast, type Line, type MoodId } from "./cast.ts";
@@ -83,9 +83,11 @@ export async function exportCast(cast: Cast, work: string, out: string, opts: { 
       const mp4 = `loops/${mood}.mp4`;
       const fresh = await copyIfChanged(src, join(dest, mp4));
       loops[mood] = { mp4, take: take.take };
+      const w = `loops/${mood}.webm`;
+      // A new MP4 makes any old WebM stale, even on an export without WebM.
+      if (fresh) await rm(join(dest, w), { force: true });
       if (webm) {
-        const w = `loops/${mood}.webm`;
-        if (fresh || !existsSync(join(dest, w))) {
+        if (!existsSync(join(dest, w))) {
           await run("ffmpeg", ["-loglevel", "error", "-y", "-i", join(dest, mp4), "-an", "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "36",
             "-row-mt", "1", "-deadline", "good", "-cpu-used", "4", join(dest, `${w}.part.webm`)]);
           await rename(join(dest, `${w}.part.webm`), join(dest, w));

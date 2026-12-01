@@ -11,7 +11,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { copyFile, readFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { estimateCostUsd, mapWithConcurrency, type ClientOptions, type Duration, type Resolution } from "../mischief.ts";
 import {
@@ -29,7 +29,7 @@ import {
 } from "./cast.ts";
 import { estimateTakesUsd, makeTakes, planTakes, takeState, type TakePlan, type TakeResult } from "./loops.ts";
 import { Bill, hasFfmpeg, hashOf, logRun, padTo169, writeAtomic } from "./media.ts";
-import { PRICES, chatJson, chatModel, isFatal, makeStill, speak, type CallOptions } from "./openrouter.ts";
+import { PRICES, chatJson, chatModel, imageModel, isFatal, makeStill, speak, type CallOptions } from "./openrouter.ts";
 
 /** A rough line length for estimates before the dialogue exists. */
 const EST_LINE_CHARS = 90;
@@ -39,6 +39,10 @@ export interface CharacterState {
   slug: string;
   role: string;
   portrait: string;
+  /** Hash of what made the portrait (model and prompt, or the supplied image), so a changed look makes a new one. */
+  portraitKey?: string;
+  /** "image" when the user supplied the art: kept on later runs without --image. */
+  portraitSource?: "image" | "model";
   takes: number;
   duration: Duration;
   resolution: Resolution;
@@ -121,8 +125,19 @@ export async function buildCharacter(cast: Cast, ch: CastCharacter, opts: BuildO
   const resolution = opts.resolution ?? prev?.resolution ?? "480p";
   const count = opts.lines ?? 24;
   if (!Number.isInteger(count) || count < 20 || count > 40) throw new Error(`--lines must be 20 to 40, got ${count}.`);
+  // Checked here, before anything is paid for or saved (planTakes checks it again later).
+  if (!Number.isInteger(takes) || takes < 1 || takes > 4) throw new Error(`--takes must be 1 to 4, got ${takes}.`);
   const voice = voiceOf(ch);
-  const portraitOk = prev?.portrait && existsSync(join(dir, prev.portrait)) ? prev.portrait : undefined;
+  const portraitKey = opts.image
+    ? hashOf("image", new Uint8Array(await readFile(opts.image))).slice(0, 12)
+    : hashOf(imageModel(), portraitPrompt(cast, ch)).slice(0, 12);
+  const prevPortrait = prev?.portrait && existsSync(join(dir, prev.portrait)) ? prev.portrait : undefined;
+  // Reuse the portrait only if it came from the same inputs. Art the user supplied is kept until
+  // they pass a new --image; a portrait from before keys existed is kept rather than paid for again.
+  const portraitOk = prevPortrait &&
+    (prev!.portraitKey === portraitKey || (!opts.image && (prev!.portraitSource === "image" || !prev!.portraitKey)))
+    ? prevPortrait
+    : undefined;
   const dFile = dialogueFile(cast, ch, count);
   const haveDialogue = existsSync(join(dir, dFile));
 
@@ -154,18 +169,24 @@ export async function buildCharacter(cast: Cast, ch: CastCharacter, opts: BuildO
 
   // 1. Portrait
   let portrait = portraitOk;
+  let portraitSource = portraitOk ? prev?.portraitSource : undefined;
+  let usedKey = portraitOk ? prev?.portraitKey : undefined;
   if (!portrait) {
+    usedKey = portraitKey;
+    await mkdir(dir, { recursive: true });
     if (opts.image) {
+      portraitSource = "image";
       if (await hasFfmpeg()) {
-        portrait = "portrait.png";
+        portrait = `portrait-${portraitKey}.png`;
         await padTo169(opts.image, join(dir, portrait));
       } else {
-        portrait = `portrait${extname(opts.image).toLowerCase()}`;
+        portrait = `portrait-${portraitKey}${extname(opts.image).toLowerCase()}`;
         await copyFile(opts.image, join(dir, portrait));
       }
     } else {
+      portraitSource = "model";
       const still = await makeStill(portraitPrompt(cast, ch), opts.call);
-      portrait = `portrait.${still.value.mime === "image/jpeg" ? "jpg" : still.value.mime === "image/webp" ? "webp" : "png"}`;
+      portrait = `portrait-${portraitKey}.${still.value.mime === "image/jpeg" ? "jpg" : still.value.mime === "image/webp" ? "webp" : "png"}`;
       await writeAtomic(join(dir, portrait), still.value.bytes);
       const usd = bill.add(`${slug} portrait`, still.costUsd, still.estimatedCostUsd, still.wallTimeMs);
       await logRun(log, { kind: "portrait", character: slug, model: still.model, cost_usd: still.costUsd, estimated_cost_usd: still.estimatedCostUsd, wall_time_s: still.wallTimeMs / 1000 });
@@ -173,7 +194,7 @@ export async function buildCharacter(cast: Cast, ch: CastCharacter, opts: BuildO
     }
   }
   const state: CharacterState = {
-    name: ch.name, slug, role: ch.role, portrait, takes, duration, resolution,
+    name: ch.name, slug, role: ch.role, portrait, portraitKey: usedKey, portraitSource, takes, duration, resolution,
     starred: prev?.starred ?? {}, dialogue: prev?.dialogue, voice: { model: voice.model, voice: voice.voice }, mock: opts.mock || undefined,
   };
   await writeState(dir, state);

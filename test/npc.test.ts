@@ -270,3 +270,61 @@ test("a build that throws after paying keeps what it paid on the caller's bill",
     await cleanup();
   }
 });
+
+test("a changed look makes a new portrait; the same look reuses it", async () => {
+  const { work, cleanup } = await temp();
+  const fake = installFakeOpenRouter({ reply: mockDialogue });
+  try {
+    const c = await cast();
+    const ch = c.characters[0]!;
+    const opts = { work, client: FAST, say: quiet, skipVoice: true, skipLoops: true, skipDialogue: true };
+    await buildCharacter(c, ch, opts);
+    const first = (await readState(join(work, "oda-venn")))!.portrait;
+    await buildCharacter(c, ch, opts);
+    const images = () => fake.calls.filter((x) => x.path === "/api/v1/chat/completions" && x.body.modalities).length;
+    assert.equal(images(), 1);
+    await buildCharacter(c, { ...ch, look: ch.look + " A red scarf." }, opts);
+    assert.equal(images(), 2);
+    const second = (await readState(join(work, "oda-venn")))!.portrait;
+    assert.notEqual(second, first);
+    assert.ok(existsSync(join(work, "oda-venn", first)), "the old portrait is kept");
+  } finally {
+    fake.restore();
+    await cleanup();
+  }
+});
+
+test("a bad take count fails before anything is paid for or saved", async () => {
+  const { work, cleanup } = await temp();
+  const fake = installFakeOpenRouter({ reply: mockDialogue });
+  try {
+    const c = await cast();
+    await assert.rejects(buildCharacter(c, c.characters[0]!, { work, client: FAST, say: quiet, takes: 5 }), /--takes must be 1 to 4/);
+    assert.equal(fake.calls.length, 0);
+    assert.equal(await readState(join(work, "oda-venn")), undefined);
+  } finally {
+    fake.restore();
+    await cleanup();
+  }
+});
+
+test("a new loop MP4 drops the old WebM, even on an export without WebM", async () => {
+  const { work, out, cleanup } = await temp();
+  const fake = installFakeOpenRouter({ reply: mockDialogue, ffmpeg: true });
+  try {
+    const c = await cast();
+    await buildCharacter(c, c.characters[0]!, { work, client: FAST, say: quiet, skipVoice: true });
+    await exportCast(c, work, out, { webm: true, say: quiet });
+    const webm = join(out, "oda-venn", "loops", "angry.webm");
+    assert.ok(existsSync(webm));
+    // The fake makes identical takes, so stand in for a different take by changing the exported
+    // MP4: the next export sees a different source and copies it again.
+    await writeFile(join(out, "oda-venn", "loops", "angry.mp4"), "an older take");
+    await exportCast(c, work, out, { webm: false, say: quiet });
+    assert.ok(!existsSync(webm), "the WebM of the old take is gone");
+    assert.ok(existsSync(join(out, "oda-venn", "loops", "happy.webm")), "unchanged moods keep theirs");
+  } finally {
+    fake.restore();
+    await cleanup();
+  }
+});
