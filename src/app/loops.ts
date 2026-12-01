@@ -17,6 +17,7 @@ import { existsSync } from "node:fs";
 import { readFile, unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
+  downloadExpired,
   billingOutcome,
   createBatchGuard,
   estimateCostUsd,
@@ -142,12 +143,12 @@ export async function makeTakes(plan: TakePlan[], opts: MakeTakesOptions): Promi
       done = await resume(job, opts.client); // polls and downloads only: never submits again
     } catch (err) {
       const status = (err as { job?: VideoJob }).job?.status;
-      const httpStatus = (err as { status?: number }).status;
       if (status === "failed" || status === "cancelled" || status === "expired") {
         await unlink(`${t.base}.job.json`).catch(() => {}); // ended without a charge: the next run submits fresh
-      } else if (status === "completed" && (httpStatus === 404 || httpStatus === 410)) {
-        // Finished and billed, but the download link expired (about 24 h). Resuming can never work, so the
-        // job file goes and the next run makes this take again, as a new paid clip. Nothing is resubmitted now.
+      } else if (status === "completed" && downloadExpired(err)) {
+        // Finished and billed, but the download link expired (about 24 h: a 410, or past expires_at). Resuming
+        // can never work, so the job file goes and the next run makes this take again, as a new paid clip.
+        // Nothing is resubmitted now. A bare 404 can be brief, so it keeps the job file like any other error.
         await unlink(`${t.base}.job.json`).catch(() => {});
         if (!resumed) opts.bill.add(`${name} (finished, link expired)`, null, t.estimatedCostUsd);
         guard.failed(err);
