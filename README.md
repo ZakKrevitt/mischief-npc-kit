@@ -119,7 +119,6 @@ scripts/                   cast, export, star, test-run, check-keys
 samples/saltglass.json     the sample cast
 AGENTS.md                  for coding agents: API facts, rules, what is untested
 PROMPT.md                  the Copy for AI prompt
-DESIGN.md                  the preview page's design brief
 ```
 
 ## Keys
