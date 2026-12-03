@@ -1,7 +1,6 @@
 /**
  * The static preview page written to export/index.html. It needs no server: the cast data is
  * inlined, and the loops and audio are relative files, so it opens straight from disk.
- * Direction and tokens: DESIGN.md.
  */
 
 import type { Manifest } from "./export.ts";
